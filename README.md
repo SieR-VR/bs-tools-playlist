@@ -15,7 +15,7 @@
 
 플레이리스트는 별 정수 구간별로 `ranked_star_00.bplist` ~
 `ranked_star_14.bplist` 형식으로 생성됩니다. 파일 내부 제목은
-`Scoresaber Ranked 00 Star` 형식을 사용하며, `MAX_STAR`(기본 16)까지 자동 확장합니다.
+`Scoresaber Main Ranked 00 Star` 형식을 사용하며, `MAX_STAR`(기본 16)까지 자동 확장합니다.
 맵이 없는 별 구간은 파일을 만들지 않고 건너뜁니다.
 
 ## 동작 구조
@@ -24,11 +24,11 @@
 
 1. 컨테이너는 `sleep infinity`로 떠 있기만 함 (CPU 0, 메모리 수 MB)
 2. Coolify Task가 `python -m app.run`을 컨테이너 안에서 실행하면:
-   - ScoreSaber API에서 별 구간별(minStar=★-1, maxStar=★+1) 랭크 리더보드를 전부 수집
+   - ScoreSaber API에서 v2로 렐름별(페이지당 100개) 랭크 리더보드를 전부 수집
    - 리더보드 ID 기준 중복 제거 → `int(stars) == ★` 필터 → 별 오름차순 정렬
    - 원본 커버 이미지에서 숫자를 지우고 SB Aggro Bold로 통일된 크기·위치에 재렌더링
    - `.bplist` (JSON, syncURL 포함)을 R2에 업로드
-3. 전체 실행 약 10~20분, 진행 로그는 태스크 실행 기록에 남음
+3. 진행 로그는 태스크 실행 기록에 남음
 
 ## Coolify 배포
 
@@ -60,6 +60,25 @@ R2 버킷의 **Settings** 탭에서 둘 중 하나를 활성화하고 그 주소
 
 `R2_KEY_PREFIX`(기본 `playlists/`)로 버킷 내 저장 경로를 바꿀 수 있고, 빈 문자열이면 루트에 저장됨.
 
+### 수동 갱신과 저장소
+
+Coolify에서 호스트의 `/home/<user>/playlists/data`를 컨테이너의 `/data`에 읽기·쓰기로 마운트한다.
+컨테이너는 계속 대기하며 캐시는 만료되지 않는다. 로컬 기본 경로는 `out/cache`이며
+`PLAYLIST_DATA_DIR`로 변경할 수 있다. 같은 IP에서 작업을 동시에 실행하지 않는다.
+
+| 이벤트 | 명령 |
+|---|---|
+| 최초 실행, 신규 랭크 배치, 양쪽 글로벌 리웨이트 | `python -m app.run` |
+| PPv3 글로벌 리웨이트 | `python -m app.run --realm ppv3` |
+| Main만 갱신 | `python -m app.run --realm main` |
+| 마지막 스냅샷으로 재발행 | `python -m app.run --cached` |
+
+Main의 월별 리웨이트를 포함하기 위해 랭크 배치마다 두 렐름을 전수 조회한다.
+각 렐름은 검증 후 개별 저장·발행한다. 캐시가 없는 첫 실행에는 --cached를 사용할 수 없다.
+Main은 기존 파일명을 유지하고 PPv3는 파일명에 `ppv3_`를 붙인다.
+전환 시 API의 렐름 ID를 확인하고 `MAIN_REALM_ID`(기본 1)를 새 ID로 지정해
+`--realm main`으로 갱신한다. `PPV3_REALM_ID` 기본값은 2다.
+
 ### 실행(요청) 방법 — Coolify Task
 
 배포된 앱의 **Tasks** 탭에서 Task를 하나 만듭니다:
@@ -84,24 +103,9 @@ python -m venv .venv
 .venv\Scripts\python -m app.run                          # 실제 실행 (R2 환경변수 필요)
 ```
 
-## 난이도 확장 스크립트 (expand)
+## TODO
 
-이미 만들어진 플레이리스트를 입력받아 **모든 곡을 모든 랭크 난이도로 확장**한 뒤
-별 오름차순으로 정렬한 새 플레이리스트를 만듭니다 (언랭크 난이도는 별이 없어 제외되고 개수가 로그에 표시됨).
-
-```powershell
-# 로컬 파일
-python -m app.expand out\ranked_star_02.bplist
-# → out\ranked_star_02_alldiff.bplist (커버·작성자 유지, syncURL 제거)
-
-# R2/URL의 플레이리스트를 받아서 확장 + 결과도 R2에 업로드
-python -m app.expand https://<R2 공개 URL>/playlists/ranked_star_05.bplist --upload
-
-# 옵션: -o 출력 경로, --title 제목, --desc 별 내림차순, --delay 요청 간격
-```
-
-같은 곡의 여러 난이도가 각각 별점 순으로 전체 목록에 삽입되므로 (곡끼리 모이지 않고)
-쉬운 것부터 어려운 것으로 이어지는 연습용 흐름이 됩니다.
+- [ ] 웹사이트에서 랭크 배치 플레이리스트를 입력받아 선택한 렐름의 모든 랭크 Standard 난이도로 확장한다. 해시 중복을 제거하고 별점순으로 정렬해 커버와 작성자를 유지한 새 파일을 제공한다. 원본 syncURL은 제거한다.
 
 ## 크레딧
 

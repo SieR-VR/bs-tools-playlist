@@ -57,6 +57,8 @@ def main() -> None:
     parser.add_argument("--out", default=None, help="지정하면 R2 대신 로컬 폴더에 저장")
     parser.add_argument("--max-star", type=int, default=None, help="최대 별 구간 오버라이드")
     parser.add_argument("--delay", type=float, default=None, help="요청 간격(초) 오버라이드")
+    parser.add_argument("--realm", choices=["main", "ppv3", "both"], default="both")
+    parser.add_argument("--cached", action="store_true", help="저장한 데이터로만 재생성")
     args = parser.parse_args()
 
     settings = Settings()
@@ -71,7 +73,7 @@ def main() -> None:
         def progress(step):
             print(step, flush=True)
 
-        result = await run_generation(settings, uploader, progress=progress)
+        result = await run_generation(settings, uploader, progress=progress, realm=args.realm, cached=args.cached)
         print(json.dumps(result, ensure_ascii=False, indent=2))
 
     asyncio.run(run())

@@ -24,6 +24,7 @@ class ScoreSaberClient:
     async def _get(self, path: str, params: dict) -> dict:
         last_error = None
         for attempt in range(self.settings.max_retries + 1):
+            await asyncio.sleep(max(0.25, self.settings.request_delay))
             try:
                 resp = await self._client.get(path, params=params)
                 if resp.status_code == 200:
@@ -39,53 +40,38 @@ class ScoreSaberClient:
             await asyncio.sleep(wait)
         raise RuntimeError(f"ScoreSaber 요청 실패 ({path}): {last_error}")
 
-    async def get_difficulties(self, song_hash: str) -> list:
-        return await self._get(f"/leaderboard/get-difficulties/{song_hash.upper()}", {})
-
-    async def get_leaderboard_info_by_id(self, leaderboard_id) -> dict:
-        return await self._get(f"/leaderboard/by-id/{int(leaderboard_id)}/info", {})
-
-    async def fetch_leaderboards(
-        self,
-        *,
-        ranked: bool = False,
-        min_star: float = None,
-        max_star: float = None,
-        category: int = None,
-        sort: int = None,
-        progress=None,
-    ) -> list:
-        params = {}
-        if ranked:
-            params["ranked"] = "true"
-        if min_star is not None and min_star >= 0:
-            params["minStar"] = str(min_star)
-        if max_star is not None and max_star >= 0:
-            params["maxStar"] = str(max_star)
-        if category is not None:
-            params["category"] = str(category)
-        if sort is not None:
-            params["sort"] = str(sort)
-
-        items = []
+    async def fetch_ranked(self, realm_id, progress=None):
+        rows = {}
         page = 1
-        expected_pages = None
+        total = None
         while True:
-            params["page"] = str(page)
-            data = await self._get("/leaderboards", params)
-            batch = data.get("leaderboards") or []
-            if not batch:
-                break
-            items.extend(batch)
-            meta = data.get("metadata") or {}
-            total = meta.get("total")
-            per_page = meta.get("itemsPerPage") or len(batch)
-            if expected_pages is None and total:
-                expected_pages = max(1, -(-int(total) // int(per_page)))
+            data = await self._get("/v2/leaderboards", {
+                "realmId": realm_id, "status": "RANKED", "limit": 100,
+                "page": page, "sortBy": "createdAt", "sortDirection": "desc",
+            })
+            meta = data["metadata"]
+            if total is None:
+                total = meta["totalItems"]
+            if not data["data"] or meta["page"] != page or meta["totalItems"] != total:
+                raise ValueError("Incomplete or changing leaderboard snapshot")
+            for item in data["data"]:
+                realm = item["realm"]
+                if realm["realmId"] != realm_id or realm["leaderboardStatus"] != "RANKED":
+                    raise ValueError("Unexpected realm or status")
+                song = item["map"]
+                diff = item["difficulty"]
+                rows[item["id"]] = {
+                    "id": item["id"], "songHash": song["hash"],
+                    "songName": song["songName"], "levelAuthorName": song["levelAuthorName"],
+                    "stars": float(realm["stars"]),
+                    "difficulty": {"difficulty": diff["difficulty"], "difficultyRaw": diff["rawDifficulty"],
+                                   "gameMode": diff["gameMode"]},
+                }
             if progress:
-                progress(expected_pages, page, len(items))
-            if expected_pages is not None and page >= expected_pages:
+                progress(f"Realm {realm_id} {page}/{meta['totalPages']} ({len(rows)}/{total})")
+            if page >= meta["totalPages"]:
                 break
             page += 1
-            await asyncio.sleep(self.settings.request_delay)
-        return items
+        if len(rows) != total:
+            raise ValueError("Missing or duplicate leaderboards")
+        return list(rows.values())

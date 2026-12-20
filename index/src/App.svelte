@@ -5,6 +5,7 @@
   const configuredBase = import.meta.env.VITE_PLAYLIST_BASE_URL || '/playlists'
   const baseUrl = configuredBase.replace(/\/$/, '')
 
+  let realm = 'Main'
   let state = 'idle'
   let message = ''
   let foundCount = 0
@@ -18,7 +19,7 @@
 
     const zip = new JSZip()
     const requests = Array.from({ length: maxStar + 1 }, async (_, star) => {
-      const filename = `ranked_star_${String(star).padStart(2, '0')}.bplist`
+      const filename = `${realm === 'PPv3' ? 'ppv3_' : ''}ranked_star_${String(star).padStart(2, '0')}.bplist`
 
       try {
         const response = await fetch(`${baseUrl}/${filename}`)
@@ -43,7 +44,7 @@
     const url = URL.createObjectURL(archive)
     const link = document.createElement('a')
     link.href = url
-    link.download = 'scoresaber-ranked-playlists.zip'
+    link.download = `scoresaber-${realm.toLowerCase()}-ranked-playlists.zip`
     link.click()
     URL.revokeObjectURL(url)
 
@@ -63,6 +64,15 @@
 
   <section class="relative z-10 flex w-full max-w-2xl flex-col items-center text-center">
 
+    <fieldset class="flex gap-6" disabled={state === 'loading'}>
+      <legend class="sr-only">ScoreSaber realm</legend>
+      {#each ['Main', 'PPv3'] as name}
+        <label class="cursor-pointer">
+          <input type="radio" bind:group={realm} value={name} onchange={() => state = 'idle'} />
+          {name}
+        </label>
+      {/each}
+    </fieldset>
     <button
       class="download-button group mt-11 flex min-h-16 w-full max-w-md items-center justify-center gap-3 px-7 text-base font-bold text-white sm:text-lg"
       class:loading={state === 'loading'}
@@ -77,5 +87,8 @@
         <span>{state === 'success' ? 'Download again' : 'Download ScoreSaber Ranked Playlists'}</span>
       {/if}
     </button>
+    {#if state === 'error'}
+      <p role="alert">{message}</p>
+    {/if}
   </section>
 </main>

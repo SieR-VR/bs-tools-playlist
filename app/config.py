@@ -40,7 +40,7 @@ class Settings:
         self.user_agent = os.getenv("USER_AGENT", f"bs-playlist-generator/{__version__}")
         self.max_star = _int("MAX_STAR", 16)
         self.sort_desc = _bool("SORT_DESC", False)
-        self.request_delay = _float("REQUEST_DELAY", 0.15)
+        self.request_delay = _float("REQUEST_DELAY", 0.25)
         self.max_retries = _int("MAX_RETRIES", 6)
         self.request_timeout = _float("REQUEST_TIMEOUT", 30.0)
 
