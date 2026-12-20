@@ -103,9 +103,11 @@ python -m venv .venv
 .venv\Scripts\python -m app.run                          # 실제 실행 (R2 환경변수 필요)
 ```
 
-## TODO
+## Cloudflare Pages
 
-- [ ] 웹사이트에서 랭크 배치 플레이리스트를 입력받아 선택한 렐름의 모든 랭크 Standard 난이도로 확장한다. 해시 중복을 제거하고 별점순으로 정렬해 커버와 작성자를 유지한 새 파일을 제공한다. 원본 syncURL은 제거한다.
+Root directory `website`, build command `npm run build`, output `dist`. Pages Functions의 `/ranked/` 경로에서 R2 공개 파일을 읽는다.
+
+- [x] 웹사이트에서 랭크 배치 플레이리스트를 입력받아 선택한 렐름의 모든 랭크 Standard 난이도로 확장한다. 해시 중복을 제거하고 별점순으로 정렬해 커버와 작성자를 유지한 새 파일을 제공한다. 원본 syncURL은 제거한다.
 
 ## 크레딧
 
